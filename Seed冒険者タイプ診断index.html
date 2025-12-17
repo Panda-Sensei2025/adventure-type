@@ -1,0 +1,507 @@
+
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>冒険者タイプ診断 What is your adventure type?!</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    /* ===============================
+       Dark-Green Theme
+       =============================== */
+    :root {
+      --bg:#0a1f17;        /* very dark green background */
+      --panel:#0f2a20;     /* dark panel */
+      --text:#e7f5ed;      /* pale mint text */
+      --muted:#a8cbb8;     /* muted text */
+      --accent:#34d399;    /* bright green accent */
+      --btn:#154734;       /* button normal */
+      --btn-hover:#1b5b41; /* button hover */
+      --btn-border:#206f53;/* button border */
+      --icon-border:#1c4d3a;
+    }
+
+    body { background: var(--bg); color: var(--text);
+           font-family: system-ui, -apple-system, Segoe UI, "Hiragino Sans", "Noto Sans JP", sans-serif; margin:0; }
+    .wrap { max-width: 900px; margin: 24px auto; padding: 16px; }
+    .card { background: var(--panel); border-radius: 16px; padding: 24px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+    h1 { font-size: 1.8rem; margin: 0 0 8px; }
+    h2 { font-size: 1.25rem; margin: 16px 0 8px; }
+    .muted { color: var(--muted); }
+
+    input[type="text"] {
+      width:100%; padding:14px; border-radius:12px;
+      border:1px solid var(--btn-border); background:#0b231c; color:var(--text);
+    }
+    .footer { display:flex; gap:12px; flex-wrap:wrap; margin-top:16px; }
+    button { cursor:pointer; border:none; border-radius:12px; padding:14px 18px; font-weight:700; background:var(--btn); color:var(--text); }
+    button.primary { background: var(--accent); color:#08361f; }
+    button.ghost { background: transparent; border:1px solid var(--btn-border); }
+    button:hover { filter: brightness(1.05); }
+
+    .bar { height:12px; background:#0b231c; border-radius:12px; overflow:hidden; margin:10px 0 16px; border:1px solid var(--icon-border); }
+    .bar > div { height:100%; background: var(--accent); width:0%; }
+
+    /* Choices: larger buttons & font */
+    .choices { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:16px; }
+    .choice {
+      display:block; width:100%;
+      padding:22px;
+      min-height:90px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--text);
+      background: var(--btn);
+      border-radius: 14px;
+      border: 2px solid var(--btn-border);
+      text-align: left;
+      box-shadow: 0 3px 10px rgba(0,0,0,.25);
+    }
+    .choice:hover {
+      background: var(--btn-hover);
+      box-shadow: 0 0 0 3px rgba(52,211,153,.25) inset;
+      border-color: var(--accent);
+    }
+
+    .badge { display:inline-block; padding:7px 12px; border-radius:999px; background:#0b231c; border:1px solid var(--icon-border); margin-right:6px; }
+
+    .grid { display:grid; grid-template-columns: 1fr; gap:16px; }
+    @media (min-width:700px){ .grid { grid-template-columns: 1fr 1fr; } }
+
+    .class-card {
+      display:flex; gap:16px; align-items:center;
+      border:1px solid var(--btn-border);
+      border-radius:14px; padding:16px;
+      background:#0b231c;
+    }
+    .class-card .icon {
+      width:100px; height:100px; border-radius:12px;
+      background:#08261d; display:flex; align-items:center; justify-content:center;
+      border:1px solid var(--icon-border);
+    }
+    .class-card h3 { margin:0 0 6px; font-size:1.15rem; }
+    .class-card p { margin:0; color:var(--muted); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Start Screen -->
+  <div class="card" id="screen-start">
+    <h1>冒険者タイプ診断</h1>
+    <p class="muted">Answer one question at a time by clicking A/B/C/D. Your adventurer type will be shown at the end.</p>
+    <h2>Name</h2>
+    <input type="text" id="name-input" placeholder="Your name" />
+    <div class="footer">
+      <button class="primary" id="btn-start">Start</button>
+    </div>
+  </div>
+
+  <!-- Quiz Screen -->
+  <div class="card" id="screen-quiz" style="display:none">
+    <div id="who"></div>
+    <div class="bar"><div id="progress"></div></div>
+    <h2 id="qtext"></h2>
+    <div class="choices">
+      <button class="choice" id="btnA"></button>
+      <button class="choice" id="btnB"></button>
+      <button class="choice" id="btnC"></button>
+      <button class="choice" id="btnD"></button>
+    </div>
+    <div class="footer">
+      <button class="ghost" id="btn-back">← Back</button>
+      <span class="muted" id="step-label"></span>
+    </div>
+  </div>
+
+  <!-- Result Screen -->
+  <div class="card" id="screen-result" style="display:none">
+    <h2>Results</h2>
+    <div id="summary"></div>
+    <div class="grid" id="cards"></div>
+    <div class="footer">
+      <button class="primary" id="btn-retry">Restart</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ===============================
+   Questions (English, A–D) — 11 items (UPDATED)
+   =============================== */
+const QUESTIONS = [
+  {
+    text: "A monster appeared! Your team is in danger. What do you do?",
+    A: "A. Protect them.",
+    B: "B. Make a plan.",
+    C: "C. Heal them.",
+    D: "D. Attack the enemy."
+  },
+  {
+    text: "Before you go into a cave, what is your first step?",
+    A: "A. Take a sword.",
+    B: "B. Look at the map.",
+    C: "C. Cheer your allies.",
+    D: "D. Jump in and explore!"
+  },
+  {
+    text: "What is “adventure” for you?",
+    A: "A. Fight with friends.",
+    B: "B. Learn new things.",
+    C: "C. Help people.",
+    D: "D. Try something hard."
+  },
+  {
+    text: "You find an old magic book. What do you do?",
+    A: "A. Leave it.",
+    B: "B. Read it.",
+    C: "C. Share it.",
+    D: "D. Sell it."
+  },
+  {
+    text: "You have free time. What do you do?",
+    A: "A. Train with a sword.",
+    B: "B. Read a book.",
+    C: "C. Help people.",
+    D: "D. Go to a new place."
+  },
+  {
+    text: "Your team is tired. What do you do?",
+    A: "A. Cheer them by saying, “Let’s go!”",
+    B: "B. Find a short way.",
+    C: "C. Take a rest.",
+    D: "D. Go to a new place."
+  },
+  {
+    text: "When your team faces a challenge, what is your role?",
+    A: "A. The shield that defends.",
+    B: "B. The mind that plans.",
+    C: "C. The heart that heals.",
+    D: "D. The hand that strikes."
+  },
+  {
+    text: "You get lost. What do you do?",
+    A: "A. Stay with friends.",
+    B: "B. Look at the map.",
+    C: "C. Ask for help.",
+    D: "D. Go and explore."
+  },
+  {
+    text: "You see a treasure chest. What do you do?",
+    A: "A. Open it with your team.",
+    B: "B. Check for traps first.",
+    C: "C. Give items to your allies.",
+    D: "D. Open it quickly."
+  },
+  {
+    text: "You see two friends fighting. How do you react?",
+    A: "A. Stop them.",
+    B: "B. Choose the right side.",
+    C: "C. Help both.",
+    D: "D. Make them smile."
+  },
+  {
+    text: "You choose a quest. What do you pick?",
+    A: "A. Easy for friends.",
+    B: "B. Hard but with a big reward.",
+    C: "C. Help someone.",
+    D: "D. Dangerous but fun."
+  }
+];
+
+/* ===============================
+   Class meta (English titles & desc)
+   =============================== */
+const CLASS_META = {
+  Warrior:   { title: "Warrior",   desc: "A frontline protector who stands firm for the team." },
+  Mage:      { title: "Mage",      desc: "A thinker who plans and uses knowledge wisely." },
+  Healer:    { title: "Healer",    desc: "A supporter who heals and strengthens allies." },
+  Rogue:     { title: "Rogue",     desc: "A quick mover who takes risks and strikes fast." },
+  Assassin:  { title: "Assassin",  desc: "Hidden path: choosing all D reveals the shadow expert." },
+  Archmage:  { title: "Archmage",  desc: "Hidden path: choosing all B reveals ultimate wisdom." },
+  Saint:     { title: "Saint",     desc: "Hidden path: choosing all C reveals a pure healer." },
+  Martial:   { title: "Martial Artist (kung‑fu)", desc: "Hidden path: choosing all A reveals a disciplined fighter." },
+  Berserker: { title: "Berserker", desc: "Hidden path: extreme A & D—overwhelming aggression." },
+  PriestMage:{ title: "Priest‑Mage",desc: "Hidden path: extreme B & C—support fused with magic." }
+};
+
+/* ===============================
+   Icons (inline SVG, green-tinted)
+   =============================== */
+const ICONS = {
+  Warrior: warriorSVG(),
+  Mage: mageSVG(),
+  Healer: healerSVG(),
+  Rogue: rogueSVG(),
+  Assassin: assassinSVG(),
+  Archmage: archmageSVG(),
+  Saint: saintSVG(),
+  Martial: martialSVG(),
+  Berserker: berserkerSVG(),
+  PriestMage: priestMageSVG()
+};
+
+/* ===============================
+   State & DOM
+   =============================== */
+let playerName = "";
+let answers = []; // Array of 'A'|'B'|'C'|'D'
+let qIndex = 0;
+
+const $start   = document.getElementById("screen-start");
+const $quiz    = document.getElementById("screen-quiz");
+const $result  = document.getElementById("screen-result");
+
+const $nameInput = document.getElementById("name-input");
+const $btnStart  = document.getElementById("btn-start");
+const $btnBack   = document.getElementById("btn-back");
+const $btnRetry  = document.getElementById("btn-retry");
+
+const $who       = document.getElementById("who");
+const $stepLabel = document.getElementById("step-label");
+const $progress  = document.getElementById("progress");
+const $qtext     = document.getElementById("qtext");
+const $btnA      = document.getElementById("btnA");
+const $btnB      = document.getElementById("btnB");
+const $btnC      = document.getElementById("btnC");
+const $btnD      = document.getElementById("btnD");
+
+const $summary   = document.getElementById("summary");
+const $cards     = document.getElementById("cards");
+
+/* ===============================
+   Events
+   =============================== */
+$btnStart.addEventListener("click", () => {
+  playerName = ($nameInput.value || "").trim() || "Player";
+  answers = [];
+  qIndex = 0;
+  showQuiz();
+});
+
+$btnBack.addEventListener("click", () => {
+  if (qIndex > 0) {
+    qIndex--;
+    answers.pop();
+    renderQuestion();
+  }
+});
+
+$btnRetry.addEventListener("click", () => {
+  $result.style.display = "none";
+  $start.style.display = "block";
+});
+
+for (const [key, btn] of Object.entries({A:$btnA, B:$btnB, C:$btnC, D:$btnD})) {
+  btn.addEventListener("click", () => choose(key));
+}
+
+/* ===============================
+   UI control
+   =============================== */
+function showQuiz() {
+  $start.style.display = "none";
+  $result.style.display = "none";
+  $quiz.style.display = "block";
+  renderQuestion();
+}
+
+function renderQuestion() {
+  $who.innerHTML = `<span class="badge">Player: ${escapeHTML(playerName)}</span>`;
+  $stepLabel.textContent = `Question ${qIndex+1} / ${QUESTIONS.length}`;
+  $progress.style.width = `${(qIndex/QUESTIONS.length)*100}%`;
+
+  const q = QUESTIONS[qIndex];
+  $qtext.textContent = q.text;
+  $btnA.textContent = q.A;
+  $btnB.textContent = q.B;
+  $btnC.textContent = q.C;
+  $btnD.textContent = q.D;
+
+  $btnBack.disabled = (qIndex === 0);
+}
+
+function choose(letter) {
+  answers.push(letter);
+  qIndex++;
+  if (qIndex < QUESTIONS.length) {
+    renderQuestion();
+  } else {
+    showResult();
+  }
+}
+
+/* ===============================
+   Scoring & Result
+   =============================== */
+function showResult() {
+  $quiz.style.display = "none";
+  $result.style.display = "block";
+
+  const cnt = countLetters(answers);
+  const primaryKeys = primaryKeysFromCounts(cnt); // allow ties
+  const hiddenKey = hiddenKeyFromCounts(cnt);     // updated rules
+
+  $summary.innerHTML = `
+    <p><strong>${escapeHTML(playerName)}</strong>'s answers: A=${cnt.A}, B=${cnt.B}, C=${cnt.C}, D=${cnt.D}</p>
+  `;
+
+  $cards.innerHTML = "";
+  primaryKeys.forEach(k => $cards.appendChild(classCard(k)));
+  if (hiddenKey) $cards.appendChild(classCard(hiddenKey));
+}
+
+function countLetters(arr) {
+  const res = {A:0, B:0, C:0, D:0};
+  arr.forEach(x => { if (res[x] !== undefined) res[x]++; });
+  return res;
+}
+
+// Primary (max count). If tie, show multiple.
+function primaryKeysFromCounts(cnt) {
+  const max = Math.max(cnt.A, cnt.B, cnt.C, cnt.D);
+  const keys = [];
+  if (cnt.A === max) keys.push("Warrior");
+  if (cnt.B === max) keys.push("Mage");
+  if (cnt.C === max) keys.push("Healer");
+  if (cnt.D === max) keys.push("Rogue");
+  return keys;
+}
+
+/* ===============================
+   Hidden classes conditions (11 questions)
+   =============================== */
+function hiddenKeyFromCounts(cnt) {
+  const {A,B,C,D} = cnt;
+  const total = A + B + C + D; // should be 11
+
+  // All of one letter (11/11)
+  if (total === 11 && D === 11) return "Assassin";
+  if (total === 11 && B === 11) return "Archmage";
+  if (total === 11 && C === 11) return "Saint";
+  if (total === 11 && A === 11) return "Martial";
+
+  // Extremes:
+  // A & D -> Berserker
+  if (A >= 4 && D >= 4 && (A + D) >= 8 && A > B && A > C && D > B && D > C) return "Berserker";
+  // B & C -> Priest‑Mage
+  if (B >= 4 && C >= 4 && (B + C) >= 8 && B > A && B > D && C > A && C > D) return "PriestMage";
+
+  return null;
+}
+
+function classCard(key) {
+  const meta = CLASS_META[key];
+  const icon = ICONS[key];
+  const div = document.createElement("div");
+  div.className = "class-card";
+  div.innerHTML = `
+    <div class="icon">${icon}</div>
+    <div>
+      <h3>${escapeHTML(meta.title)}</h3>
+      <p>${escapeHTML(meta.desc)}</p>
+    </div>
+  `;
+  return div;
+}
+
+/* ===============================
+   Utilities
+   =============================== */
+function escapeHTML(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ===============================
+   Inline SVG icons (green-tinted)
+   =============================== */
+function warriorSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M20 70 L50 30 L80 70" fill="none" stroke="#34d399" stroke-width="6" />
+    <rect x="45" y="30" width="10" height="28" fill="#34d399"/>
+    <circle cx="50" cy="80" r="8" fill="#34d399"/>
+  </svg>`;
+}
+function mageSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M30 70 Q50 20 70 70" fill="none" stroke="#7dd3fc" stroke-width="6"/>
+    <circle cx="50" cy="28" r="8" fill="#7dd3fc"/>
+    <path d="M40 75 L60 75" stroke="#7dd3fc" stroke-width="4"/>
+  </svg>`;
+}
+function healerSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M50 22 L50 78 M22 50 L78 50" stroke="#86efac" stroke-width="8" />
+    <circle cx="50" cy="50" r="12" fill="none" stroke="#86efac" stroke-width="4"/>
+  </svg>`;
+}
+function rogueSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M25 75 L75 25" stroke="#f59e0b" stroke-width="6"/>
+    <circle cx="70" cy="30" r="6" fill="#f59e0b"/>
+    <path d="M28 78 L40 65" stroke="#f59e0b" stroke-width="6"/>
+  </svg>`;
+}
+function assassinSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M20 80 L80 20" stroke="#ef4444" stroke-width="6"/>
+    <circle cx="50" cy="50" r="16" fill="none" stroke="#ef4444" stroke-width="4"/>
+  </svg>`;
+}
+function archmageSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <polygon points="50,18 65,48 35,48" fill="#7dd3fc"/>
+    <circle cx="50" cy="65" r="16" fill="none" stroke="#7dd3fc" stroke-width="4"/>
+  </svg>`;
+}
+function saintSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <circle cx="50" cy="32" r="10" fill="#fde68a" stroke="#f59e0b" stroke-width="3"/>
+    <path d="M50 22 L50 78 M22 50 L78 50" stroke="#86efac" stroke-width="8" />
+  </svg>`;
+}
+function martialSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M28 70 Q50 40 72 70" stroke="#34d399" stroke-width="6" fill="none"/>
+    <circle cx="50" cy="38" r="8" fill="#34d399"/>
+    <path d="M35 75 L65 75" stroke="#34d399" stroke-width="6"/>
+  </svg>`;
+}
+function berserkerSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M25 75 L45 35 L55 45 L75 25" stroke="#fb7185" stroke-width="6" fill="none"/>
+    <circle cx="75" cy="25" r="6" fill="#fb7185"/>
+  </svg>`;
+}
+function priestMageSVG(){
+  return `
+  <svg viewBox="0 0 100 100" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="5" width="90" height="90" rx="14" fill="#08261d" stroke="#1c4d3a"/>
+    <path d="M50 22 L50 78" stroke="#86efac" stroke-width="6"/>
+    <path d="M30 70 Q50 30 70 70" stroke="#7dd3fc" stroke-width="6" fill="none"/>
+  </svg>`;
+}
+</script>
+</body>
+</html>
+``
